@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OCEAN 人格情境测评</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- 思源黑体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = { corePlugins: { preflight: false, container: false },
+            theme: { extend: {
+                colors: { brand: { primary:'#4A9ED6', 'primary-dark':'#2E6B99', auxiliary:'#5DB8A5', warm:'#E89860', coral:'#E87078' } },
+                fontFamily: { sans: ['-apple-system','BlinkMacSystemFont','PingFang SC','Microsoft YaHei','sans-serif'] },
+                boxShadow: { 'lift':'0 12px 48px rgba(30,80,140,0.22)' }
+            } }
+        }
+    </script>
+
+    <style>
+        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+        /* ============================================================
+           日漫插画全屏背景层（轻微柔化）
+           ============================================================ */
+        .anime-bg {
+            position: fixed; inset: 0; z-index: 0;
+            background-image: url('6794597f55eb6af0b40b41eabf7a0fc0.jpg');
+            background-size: cover;
+            background-position: center top;
+            background-repeat: no-repeat;
+            opacity: 0.78;
+        }
+
+        /* ============================================================
+           动态光效叠加层（Canvas）
+           ============================================================ */
+        #fx-canvas {
+            position: fixed; inset: 0; z-index: 1;
+            pointer-events: none;
+        }
+
+        /* ============================================================
+           海面反光闪烁层（CSS）
+           ============================================================ */
+        .sea-glitter {
+            position: fixed; inset: 0; z-index: 2;
+            pointer-events: none; overflow: hidden;
+        }
+        .glitter-dot {
+            position: absolute;
+            width: 3px; height: 3px;
+            background: #fff;
+            border-radius: 50%;
+            box-shadow: 0 0 6px 2px rgba(255,255,255,0.7);
+            animation: glitterPulse var(--dur) ease-in-out infinite;
+            animation-delay: var(--delay);
+            opacity: 0;
+        }
+        @keyframes glitterPulse {
+            0%,100% { opacity: 0; transform: scale(0.4); }
+            50%     { opacity: 0.85; transform: scale(1.3); }
+        }
+
+        /* ============================================================
+           主体
+           ============================================================ */
+        body {
+            font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+            min-height: 100vh; padding: 24px;
+            color: #141E28;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* ============================================================
+           二次元动漫浮空卡片 - 赛璐璐平涂风格
+           ============================================================ */
+        .glass-panel {
+            position: relative; z-index: 10;
+            max-width: 820px; margin: 0 auto;
+            /* 半透淡蓝天柔光渐变 */
+            background: linear-gradient(175deg,
+                rgba(232,242,250,0.77) 0%,
+                rgba(237,245,252,0.80) 20%,
+                rgba(242,248,253,0.82) 40%,
+                rgba(245,250,254,0.83) 55%,
+                rgba(240,246,252,0.80) 70%,
+                rgba(230,240,248,0.77) 100%);
+            border-radius: 28px;
+            padding: 50px 56px;
+            /* 边缘白色高光 */
+            border: 1.5px solid rgba(255,255,255,0.65);
+            /* 多层渐变蓝色亮边线 */
+            box-shadow:
+                0 0 0 3px rgba(165,210,235,0.20),
+                0 0 0 7px rgba(180,218,240,0.12),
+                0 0 0 12px rgba(190,225,244,0.06),
+                0 0 0 1px rgba(255,255,255,0.45) inset,
+                0 0 48px rgba(160,205,235,0.14),
+                0 8px 32px rgba(140,190,220,0.07);
+        }
+        /* 云朵反光层 */
+        .glass-panel::before {
+            content: ''; position: absolute; inset: 0;
+            border-radius: 28px;
+            pointer-events: none; z-index: 0;
+            background:
+                radial-gradient(ellipse 280px 200px at 22% 18%,
+                    rgba(255,255,255,0.50) 0%, transparent 70%),
+                radial-gradient(ellipse 160px 120px at 82% 88%,
+                    rgba(210,235,250,0.28) 0%, transparent 70%),
+                radial-gradient(ellipse 300px 60px at 50% 6%,
+                    rgba(255,255,255,0.35) 0%, transparent 70%);
+        }
+        .glass-card {
+            position: relative; z-index: 1;
+            background: rgba(235,245,252,0.72);
+            border-radius: 20px; padding: 32px 36px; margin-bottom: 28px;
+            border: 1.5px solid rgba(180,210,230,0.50);
+            box-shadow: 0 0 0 1px rgba(255,255,255,0.40) inset;
+        }
+
+        @media (max-width: 600px) {
+            .glass-panel { padding: 28px 22px; }
+            .glass-card { padding: 22px 18px; }
+        }
+
+        /* ============================================================
+           报告页覆盖
+           ============================================================ */
+        body.report-mode { padding: 0; }
+        body.report-mode > .glass-panel { display: none; }
+        /* 报告模式：隐藏测评背景，显示报告背景 */
+        body.report-mode .anime-bg { display: none; }
+        body.report-mode #fx-canvas { display: none; }
+        body.report-mode .sea-glitter { display: none; }
+        body.report-mode #report-bg { display: block; }
+
+        /* ============================================================
+           报告页专属背景
+           ============================================================ */
+        #report-bg {
+            display: none;
+            position: fixed; inset: 0; z-index: 0;
+        }
+        .report-bg-img {
+            position: absolute; inset: 0;
+            background-image: url('2d8d565d006d4608d561595d15e935eb.jpg');
+            background-size: cover;
+            background-position: center top;
+            background-repeat: no-repeat;
+        }
+        .report-bg-gradient {
+            position: absolute; inset: 0;
+            pointer-events: none;
+            /* 默认：顶部透明日漫图，底部渐变为深蓝紫 */
+            background: linear-gradient(to bottom,
+                rgba(0,0,0,0) 0%,
+                rgba(10,25,55,0.25) 35%,
+                rgba(15,30,70,0.55) 60%,
+                rgba(8,18,50,0.82) 85%,
+                #060E28 100%);
+            transition: background 0.8s ease;
+        }
+        /* 报告页加载后 body 上加一个类来触发初始渐变（更透） */
+        body.report-mode.report-scrolled .report-bg-gradient {
+            background: linear-gradient(to bottom,
+                rgba(0,0,0,0) 0%,
+                rgba(10,25,55,0.35) 30%,
+                rgba(15,30,70,0.65) 55%,
+                rgba(10,20,55,0.88) 80%,
+                #080E28 100%);
+        }
+
+        html { scroll-behavior: smooth; }
+        #result-page {
+            font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+            color: #1a2a3a;
+            overflow-x: hidden;
+        }
+
+        /* ============================================================
+           报告页玻璃卡
+           ============================================================ */
+        .rpt-glass {
+            background: linear-gradient(180deg,
+                rgba(248,251,255,0.98) 0%,
+                rgba(253,254,255,0.97) 30%,
+                rgba(255,255,255,0.96) 50%,
+                rgba(253,254,255,0.97) 70%,
+                rgba(246,250,255,0.98) 100%);
+            backdrop-filter: blur(2px) saturate(1.02);
+            -webkit-backdrop-filter: blur(2px) saturate(1.02);
+            border: 1.5px solid rgba(185,210,232,0.45);
+            border-radius: 24px;
+            box-shadow: 0 0 0 3px rgba(175,210,236,0.14),
+                        0 0 0 7px rgba(185,218,240,0.07),
+                        0 2px 16px rgba(60,110,170,0.06),
+                        0 8px 36px rgba(60,110,170,0.04);
+            position: relative;
+            overflow: hidden;
+        }
+        /* rpt-glass 边线闪光动画 */
+        .rpt-glass::before {
+            content: ''; position: absolute; inset: -2px; z-index: -1;
+            border-radius: 25px;
+            background: linear-gradient(135deg,
+                rgba(175,210,236,0.21), transparent 40%,
+                transparent 60%, rgba(175,210,236,0.21));
+            background-size: 200% 200%;
+            animation: rptBorderShine 4s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes rptBorderShine {
+            0%, 100% { background-position: 0% 50%; }
+            50%      { background-position: 100% 50%; }
+        }
+        .rpt-glass-strong {
+            background: linear-gradient(180deg,
+                rgba(247,250,255,0.99) 0%,
+                rgba(253,254,255,0.98) 30%,
+                rgba(255,255,255,0.97) 50%,
+                rgba(253,254,255,0.98) 70%,
+                rgba(245,249,255,0.99) 100%);
+            backdrop-filter: blur(3px) saturate(1.03);
+            -webkit-backdrop-filter: blur(3px) saturate(1.03);
+            border: 1.5px solid rgba(190,215,238,0.50);
+            border-radius: 24px;
+            box-shadow: 0 0 0 3px rgba(175,210,236,0.16),
+                        0 0 0 7px rgba(185,218,240,0.08),
+                        0 2px 16px rgba(60,110,170,0.07),
+                        0 8px 36px rgba(60,110,170,0.05);
+            position: relative;
+            overflow: hidden;
+        }
+        .rpt-glass-strong::before {
+            content: ''; position: absolute; inset: -2px; z-index: -1;
+            border-radius: 25px;
+            background: linear-gradient(135deg,
+                rgba(175,210,236,0.24), transparent 40%,
+                transparent 60%, rgba(175,210,236,0.24));
+            background-size: 200% 200%;
+            animation: rptBorderShine 4s ease-in-out infinite;
+            pointer-events: none;
+        }
+
+        /* 报告页所有文字加深 */
+        #result-page { color: #0D1822; }
+        #result-page h1 { color: #0A1622 !important; -webkit-text-fill-color: #0A1622; }
+        #result-page h2 { color: #0D1822 !important; }
+        #result-page h3 { color: #111D2A !important; }
+        #result-page p { color: #1A2A3A !important; }
+        #result-page .text-gray-800 { color: #0D1822 !important; }
+        #result-page .text-gray-700 { color: #111D2A !important; }
+        #result-page .text-gray-600 { color: #1A2A3A !important; }
+        #result-page .text-gray-500 { color: #2A3A4A !important; }
+        #result-page .text-gray-400 { color: #3A4A5A !important; }
+        #result-page .text-gray-300 { color: #4A5A6A !important; }
+        #result-page .text-brand-primary { color: #1A5A80 !important; }
+        #result-page .text-brand-auxiliary { color: #1A6A5A !important; }
+        #result-page .text-brand-warm { color: #8A5030 !important; }
+        #result-page .text-brand-coral { color: #8A3040 !important; }
+        #result-page .border-gray-100 { border-color: rgba(150,170,190,0.4) !important; }
+        #result-page .border-gray-200 { border-color: rgba(140,160,180,0.5) !important; }
+        #result-page .bg-gray-200 { background: rgba(140,160,180,0.3) !important; }
+        #result-page .bg-white\/90 { background: rgba(250,252,255,0.95) !important; }
+        #result-page .text-sm { font-weight: 500; }
+
+        /* ============================================================
+           微交互
+           ============================================================ */
+        .card-float { transition: transform 0.4s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.4s ease; }
+        .card-float:hover { transform: translateY(-5px); box-shadow: 0 20px 50px rgba(30,80,140,0.18); }
+
+        .btn-bounce { transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.3s ease; }
+        .btn-bounce:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(30,80,140,0.3); }
+        .btn-bounce:active { transform: scale(0.96); }
+
+        .reveal {
+            opacity: 0; transform: translateY(32px);
+            transition: opacity 0.85s cubic-bezier(0.22,1,0.36,1), transform 0.85s cubic-bezier(0.22,1,0.36,1);
+        }
+        .reveal.visible { opacity: 1; transform: translateY(0); }
+        .reveal-delay-1{transition-delay:.1s}.reveal-delay-2{transition-delay:.2s}
+        .reveal-delay-3{transition-delay:.3s}.reveal-delay-4{transition-delay:.4s}
+
+        .hero-fade { opacity:0; transform:translateY(24px); animation:heroIn 0.9s cubic-bezier(0.22,1,0.36,1) forwards; }
+        .hero-fade-delay-1{animation-delay:.15s}.hero-fade-delay-2{animation-delay:.3s}
+        .hero-fade-delay-3{animation-delay:.45s}.hero-fade-delay-4{animation-delay:.6s}
+        @keyframes heroIn{to{opacity:1;transform:translateY(0)}}
+        @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+        .float-anim{animation:float 6s ease-in-out infinite}
+
+        /* ============================================================
+           测评内部组件 - 赛璐璐动漫UI
+           ============================================================ */
+        h1{text-align:center;margin-bottom:10px;font-weight:800;letter-spacing:.04em;font-size:30px;
+            /* 立体玻璃质感 */
+            background:linear-gradient(180deg,#1A3A54 0%,#2C5880 40%,#1A3A54 70%,#0E2438 100%);
+            -webkit-background-clip:text;background-clip:text;
+            -webkit-text-fill-color:transparent;
+            /* 底部高光文字阴影 */
+            filter:drop-shadow(0 1px 0 rgba(255,255,255,0.35)) drop-shadow(0 2px 4px rgba(60,130,180,0.25));
+            -webkit-filter:drop-shadow(0 1px 0 rgba(255,255,255,0.35)) drop-shadow(0 2px 4px rgba(60,130,180,0.25));
+        }
+        .subtitle{text-align:center;color:#2A4052;margin-bottom:34px;font-size:16px;font-weight:500;letter-spacing:.04em;
+            text-shadow:0 1px 0 rgba(255,255,255,0.4);}
+
+        .progress-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px;font-size:15px;color:#2A4052;font-weight:500;
+            text-shadow:0 1px 0 rgba(255,255,255,0.4);}
+        .progress-track{flex:1;height:7px;background:#D6E6F2;border-radius:4px;margin:0 20px;overflow:hidden}
+        .progress-fill{height:100%;background:linear-gradient(90deg,#89BBD8,#A3D0E4,#B5DEEE);border-radius:4px;transition:width .45s ease}
+        .q-badge{display:inline-block;background:#5E9AB8;color:#fff;padding:8px 22px;border-radius:20px;font-size:14px;font-weight:700;margin-bottom:20px;letter-spacing:.06em;
+            box-shadow:0 2px 8px rgba(60,110,160,0.25),inset 0 1px 0 rgba(255,255,255,0.3);
+            text-shadow:1px 1px 0 rgba(0,0,0,0.12);}
+        .q-text{font-size:20px;line-height:2.1;margin-bottom:30px;color:#02060A;font-weight:700;
+            letter-spacing:.03em;
+            text-shadow:1px 1px 0 rgba(255,255,255,0.45),-1px -1px 0 rgba(255,255,255,0.20);}
+
+        /* 选项区 — 四种不同淡蓝底色 */
+        .options{display:flex;flex-direction:column;gap:10px;margin-bottom:4px}
+        .option{display:flex;align-items:flex-start;padding:16px 20px;
+            border:1.5px solid #C8DEEE;
+            border-radius:14px;cursor:pointer;
+            transition:all .25s cubic-bezier(.22,1,.36,1);
+            position:relative;
+        }
+        .option:hover{transform:translateX(3px)}
+        .option.selected{border-color:#7DB8D0;
+            box-shadow:0 0 0 2px rgba(125,184,208,0.15),inset 0 0 0 1px rgba(255,255,255,0.50)}
+
+        /* A - 浅冰蓝 */
+        .opt-a{background:#DFECF5;border-color:#C0D8EA}
+        .opt-a:hover{background:#D1E2F0;border-color:#9FC6E0}
+        .opt-a.selected{background:#C8DCED;border-color:#7DB8D0}
+
+        /* B - 浅天蓝 */
+        .opt-b{background:#E3EFF7;border-color:#C4DAED}
+        .opt-b:hover{background:#D5E5F3;border-color:#A2C8E2}
+        .opt-b.selected{background:#CCDFF1;border-color:#7DB8D0}
+
+        /* C - 浅水蓝 */
+        .opt-c{background:#E7F1F9;border-color:#C8DCEF}
+        .opt-c:hover{background:#D9E7F5;border-color:#A6CAE4}
+        .opt-c.selected{background:#D0E1F3;border-color:#7DB8D0}
+
+        /* D - 浅灰蓝 */
+        .opt-d{background:#EBF3FA;border-color:#CCDEF0}
+        .opt-d:hover{background:#DDE9F7;border-color:#AACCE5}
+        .opt-d.selected{background:#D4E3F5;border-color:#7DB8D0}
+
+        /* E - 浅粉蓝（更淡） */
+        .opt-e{background:#F7F6FA;border-color:#E3DFF2}
+        .opt-e:hover{background:#EFECF7;border-color:#C6C0E0}
+        .opt-e.selected{background:#E7E2F4;border-color:#7DB8D0}
+        .option-label{font-weight:800;color:#02060A;margin-right:18px;min-width:30px;font-size:18px;text-align:center;
+            text-shadow:1px 1px 0 rgba(255,255,255,0.45),-1px -1px 0 rgba(255,255,255,0.20);}
+        .option-text{flex:1;line-height:1.7;color:#02060A;font-size:17px;font-weight:600;
+            text-shadow:1px 1px 0 rgba(255,255,255,0.35);}
+
+        .open-text-area{margin-top:22px}
+        .open-text-area textarea{width:100%;min-height:100px;padding:16px 18px;
+            border:1.5px solid #C8DEEE;border-radius:14px;
+            font-size:16px;resize:vertical;font-family:inherit;
+            background:rgba(240,248,254,0.55);color:#0D1622;
+            transition:all .25s ease}
+        .open-text-area textarea:focus{outline:none;border-color:#7DB8D0;box-shadow:0 0 0 3px rgba(125,184,208,0.10)}
+
+        .btn{display:inline-block;padding:13px 30px;border:none;border-radius:14px;font-size:17px;cursor:pointer;
+            transition:all .25s cubic-bezier(.22,1,.36,1);font-family:inherit;font-weight:600;letter-spacing:.03em}
+        .btn-primary{
+            background:linear-gradient(180deg,#3B7EA6 0%,#4A8EB6 40%,#5A9EC6 100%);
+            color:#fff;
+            font-size:19px;padding:16px 40px;font-weight:700;
+            border:1.5px solid rgba(255,255,255,0.45);
+            box-shadow:0 3px 16px rgba(50,130,180,0.38);
+            border-radius:16px}
+        .btn-primary:hover{transform:translateY(-2px);
+            box-shadow:0 6px 24px rgba(50,130,180,0.55);
+            background:linear-gradient(180deg,#4A8EB6 0%,#5A9EC6 40%,#6AAED6 100%)}
+        .btn-primary:active{transform:scale(.97)}
+        .btn-primary:disabled{opacity:.40;cursor:not-allowed;transform:none;box-shadow:none}
+        .btn-secondary{background:rgba(160,195,220,0.45);color:#173448;margin-right:16px;font-weight:600;
+            border:1.5px solid #90B4CC;font-size:17px;padding:13px 28px;border-radius:14px}
+        .btn-secondary:hover{background:rgba(160,195,220,0.65);border-color:#709AB8;color:#0D2434}
+        .btn-group{display:flex;justify-content:space-between;align-items:center;margin-top:34px}
+
+        .welcome-text{line-height:2.2;color:#02060A;margin-bottom:30px;font-size:17px;font-weight:600;
+            text-shadow:1px 1px 0 rgba(255,255,255,0.40);}
+        .welcome-text ul{margin:18px 0 18px 28px}.welcome-text li{margin-bottom:13px;color:#040A10}
+        /* 柔和淡粉色警示框 */
+        .red-line{background:#FBF0F2;border-left:5px solid #C8808E;padding:16px 20px;
+            border-radius:0 14px 14px 0;margin:24px 0;color:#4A1020;font-size:16px;font-weight:500;line-height:1.9;
+            text-shadow:0 1px 0 rgba(255,255,255,0.35);}
+        .hidden{display:none!important}
+
+        /* 轮播 */
+        .carousel-track{display:flex;transition:transform .55s cubic-bezier(.22,1,.36,1)}
+        .carousel-slide{min-width:100%;opacity:.35;transform:scale(.95);transition:opacity .55s ease,transform .55s cubic-bezier(.22,1,.36,1)}
+        .carousel-slide.active{opacity:1;transform:scale(1)}
+
+        /* AI 模态 — 淡天青色大卡片 */
+        .ai-modal-overlay{position:fixed;inset:0;background:rgba(10,30,60,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:100;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .4s cubic-bezier(.22,1,.36,1)}
+        .ai-modal-overlay.open{opacity:1;pointer-events:auto}
+        .ai-modal{width:700px;max-width:calc(100vw - 24px);height:820px;max-height:calc(100vh - 36px);border-radius:30px;display:flex;flex-direction:column;overflow:hidden;transform:scale(.92) translateY(28px);transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+        .ai-modal-overlay.open .ai-modal{transform:scale(1) translateY(0)}
+        /* 更淡天青色卡片 */
+        .ai-modal.rpt-glass-strong {
+            background: linear-gradient(180deg,
+                rgba(232,246,254,0.92) 0%,
+                rgba(238,248,255,0.94) 30%,
+                rgba(242,250,255,0.95) 50%,
+                rgba(238,248,255,0.94) 70%,
+                rgba(228,244,252,0.92) 100%) !important;
+            border: 1.5px solid rgba(170,215,238,0.40) !important;
+        }
+
+        .ai-agent-card{position:relative;overflow:hidden;transition:transform .45s cubic-bezier(.34,1.56,.64,1),box-shadow .45s ease}
+        .ai-agent-card:hover{transform:translateY(-4px);box-shadow:0 24px 56px rgba(74,158,214,.2)}
+        .ai-agent-glow{position:absolute;top:-90px;right:-70px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(126,200,227,.15),transparent 70%);pointer-events:none}
+        .ai-avatar-ring{width:64px;height:64px;border-radius:50%;padding:3px;background:linear-gradient(135deg,#3B82C4,#4A9ED6,#7EC8E3)}
+        .ai-avatar-inner{width:100%;height:100%;border-radius:50%;background:linear-gradient(135deg,#3B82C4,#4A9ED6);display:flex;align-items:center;justify-content:center}
+        .ai-cta-btn{display:inline-flex;align-items:center;gap:12px;padding:20px 48px;
+            background:linear-gradient(135deg,#2563EB 0%,#3B82F6 30%,#4A9ED6 60%,#60A5FA 100%);
+            background-size:220% 220%;
+            color:#fff;border:none;border-radius:9999px;
+            font-size:20px;font-weight:700;letter-spacing:.04em;
+            cursor:pointer;
+            transition:transform .25s cubic-bezier(.34,1.56,.64,1),box-shadow .3s ease;
+            box-shadow:0 6px 28px rgba(37,99,235,0.42),0 0 0 4px rgba(59,130,246,0.15),0 0 0 8px rgba(59,130,246,0.06);
+            animation:ctaPulse 2.5s ease-in-out infinite;
+            position:relative;}
+        /* 按钮高光条 */
+        .ai-cta-btn::after{content:'';position:absolute;top:3px;left:12%;width:76%;height:40%;
+            background:linear-gradient(180deg,rgba(255,255,255,0.35) 0%,transparent 100%);
+            border-radius:9999px;pointer-events:none;}
+        .ai-cta-btn:hover{transform:translateY(-4px) scale(1.05);
+            box-shadow:0 10px 40px rgba(37,99,235,0.55),0 0 0 6px rgba(59,130,246,0.20),0 0 0 12px rgba(59,130,246,0.08);
+            background-position:100% 0}
+        .ai-cta-btn:active{transform:scale(.96)}
+        @keyframes ctaPulse{0%,100%{box-shadow:0 6px 28px rgba(37,99,235,0.42),0 0 0 4px rgba(59,130,246,0.15),0 0 0 8px rgba(59,130,246,0.06)}50%{box-shadow:0 8px 36px rgba(37,99,235,0.60),0 0 0 6px rgba(59,130,246,0.22),0 0 0 12px rgba(59,130,246,0.10)}}
+
+        .suggested-q-btn{display:flex;align-items:center;gap:10px;padding:14px 20px;background:rgba(255,255,255,.70);border:1.5px solid rgba(130,185,215,.20);border-radius:14px;font-size:16px;color:#0D1822;cursor:pointer;transition:all .25s ease;text-align:left;font-family:inherit;font-weight:500}
+        .suggested-q-btn:hover{background:rgba(220,238,250,.60);border-color:rgba(100,160,200,.45);color:#1A5A80;transform:translateY(-2px)}
+
+        .chat-message-bot{display:flex;gap:12px;align-items:flex-start}
+        .chat-bubble-bot{background:rgba(210,232,245,.50);border-radius:20px 20px 20px 4px;padding:16px 20px;max-width:85%;font-size:17px;line-height:1.85;color:#080F18;font-weight:500}
+        .chat-bubble-user{background:#fff;border:1.5px solid rgba(130,185,215,.25);border-radius:20px 20px 4px 20px;padding:16px 20px;max-width:85%;font-size:17px;line-height:1.85;color:#080F18;font-weight:500}
+
+        .tag-pill{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:9999px;font-size:15px;font-weight:600;transition:transform .25s ease}
+        .tag-pill:hover{transform:translateY(-2px)}
+        .level-badge{display:inline-flex;align-items:center;padding:5px 16px;border-radius:9999px;font-size:14px;font-weight:700}
+        .level-high{background:rgba(93,184,165,.25);color:#1A604C}
+        .level-mid{background:rgba(232,152,96,.25);color:#8A4820}
+        .level-low{background:rgba(232,112,120,.25);color:#8A2830}
+
+        .custom-scroll::-webkit-scrollbar{width:6px}
+        .custom-scroll::-webkit-scrollbar-track{background:transparent}
+        .custom-scroll::-webkit-scrollbar-thumb{background:rgba(74,158,214,.22);border-radius:3px}
+
+        details>summary{list-style:none;cursor:pointer}
+        details>summary::-webkit-details-marker{display:none}
+        details[open] .chevron{transform:rotate(180deg)}
+        .chevron{transition:transform .35s ease}
+        .input-glow:focus{outline:none;border-color:#4A9ED6;box-shadow:0 0 0 4px rgba(74,158,214,.1)}
+
+        .jp-divider{display:flex;align-items:center;gap:12px;color:rgba(74,158,214,.2);font-size:12px;letter-spacing:.2em}
+        .jp-divider::before,.jp-divider::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,rgba(74,158,214,.12),transparent)}
+
+        @media(max-width:640px){.ai-modal-overlay{align-items:stretch}.ai-modal{width:100%;max-width:100%;height:100%;max-height:100%;border-radius:0}.ai-cta-btn{padding:14px 28px;font-size:16px}}
+        @media print{body{background:#fff!important;padding:0!important}.anime-bg,.sea-glitter,#fx-canvas,.ai-modal-overlay{display:none!important}.rpt-glass,.rpt-glass-strong{box-shadow:none!important;border:1px solid #e5e7eb!important}}
+    </style>
+</head>
+<body>
+
+    <!-- ════════════════════════════════════════════════════════════
+         日漫插画背景层
+         ════════════════════════════════════════════════════════════ -->
+    <div class="anime-bg"></div>
+
+    <!-- ════════════════════════════════════════════════════════════
+         动态光效叠加层
+         ════════════════════════════════════════════════════════════ -->
+    <canvas id="fx-canvas"></canvas>
+
+    <!-- ════════════════════════════════════════════════════════════
+         海面闪烁粒子
+         ════════════════════════════════════════════════════════════ -->
+    <div class="sea-glitter" id="sea-glitter"></div>
+
+    <!-- ════════════════════════════════════════════════════════════
+         测评页
+         ════════════════════════════════════════════════════════════ -->
+    <div class="glass-panel">
+        <div id="welcome-page">
+            <h1>OCEAN 人格情境测评</h1>
+            <p class="subtitle">25 道情境题 · 选项不符可用自然语言补充 · 结果仅供参考</p>
+            <div class="glass-card">
+                <div class="welcome-text">
+                    <p>欢迎来到人格测评补充说明 Agent。本测评包含 25 道情境选择题，每题有 A/B/C/D 四个选项：</p>
+                    <ul>
+                        <li><strong>A</strong>：非常符合 / 强烈倾向</li>
+                        <li><strong>B</strong>：比较符合 / 一般倾向</li>
+                        <li><strong>C</strong>：不太符合 / 轻微倾向</li>
+                        <li><strong>D</strong>：很不符合 / 没有倾向</li>
+                        <li><strong>E</strong>：以上都不符合，我想自己说明</li>
+                    </ul>
+                    <p>如果你选择 E，请用一句话描述你在该情境下的真实反应。系统会按评分标准对补充说明赋分。</p>
+                </div>
+                <div class="red-line"><strong>重要提示：</strong> 本测评结果仅供自我理解参考，不诊断任何心理疾病，不替代专业心理咨询。如果你在测评过程中出现自伤、自杀或伤害他人的念头，请立即停止并联系专业人士：全国 24 小时心理援助热线 400-161-9995。</div>
+                <div class="btn-group"><div></div><button class="btn btn-primary" onclick="startAssessment()">开始测评</button></div>
+            </div>
+        </div>
+
+        <div id="assessment-page" class="hidden">
+            <h1>OCEAN 人格情境测评</h1>
+            <p class="subtitle">请根据你的真实反应选择</p>
+            <div class="glass-card">
+                <div class="progress-row">
+                    <span>第 <span id="current-num">1</span> / 25 题</span>
+                    <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:4%"></div></div>
+                    <span id="progress-percent">4%</span>
+                </div>
+                <div id="question-container"></div>
+                <div class="btn-group">
+                    <button class="btn btn-secondary" id="prev-btn" onclick="prevQuestion()" disabled>上一题</button>
+                    <button class="btn btn-primary" id="next-btn" onclick="nextQuestion()" disabled>下一题</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════════════
+         报告页
+         ════════════════════════════════════════════════════════════ -->
+    <div id="report-bg">
+        <div class="report-bg-img"></div>
+        <div class="report-bg-gradient" id="report-bg-gradient"></div>
+    </div>
+    <div id="result-page" class="hidden">
+        <main class="relative z-10">
+
+            <!-- Hero -->
+            <section id="hero" class="min-h-screen flex items-center justify-center px-6 py-20">
+                <div class="max-w-4xl mx-auto text-center">
+                    <div class="hero-fade inline-flex items-center gap-2 px-4 py-2 rounded-full rpt-glass mb-8">
+                        <i data-lucide="hand" class="w-4 h-4 text-brand-primary"></i>
+                        <span class="text-sm text-gray-600">测评完成</span>
+                    </div>
+                    <h1 class="hero-fade hero-fade-delay-1 text-4xl md:text-6xl font-bold text-gray-800 leading-tight mb-6">今天，我们重新认识了一次自己</h1>
+                    <p class="hero-fade hero-fade-delay-2 text-xl md:text-2xl text-gray-500 font-light leading-relaxed mb-12">人格不是标签，<br class="md:hidden">而是理解自己的起点</p>
+                    <div class="hero-fade hero-fade-delay-3 max-w-xl mx-auto mb-12">
+                        <div class="rpt-glass rounded-3xl p-8 md:p-10 card-float float-anim relative overflow-hidden">
+                            <div class="absolute top-0 right-0 w-48 h-48 bg-gradient-to-br from-brand-primary/8 to-brand-auxiliary/8 rounded-full -mr-12 -mt-12 blur-2xl"></div>
+                            <div class="relative z-10">
+                                <p class="text-sm text-gray-500 mb-2">你的综合画像</p>
+                                <h2 id="hero-archetype" class="text-3xl md:text-4xl font-bold text-gray-800 mb-3">平衡探索者</h2>
+                                <p id="hero-summary" class="text-gray-600 leading-relaxed mb-6"></p>
+                                <div class="flex items-center justify-center gap-4">
+                                    <div class="text-center"><p class="text-2xl font-bold text-brand-primary" id="hero-score">73.5</p><p class="text-xs text-gray-400">综合得分</p></div>
+                                    <div class="w-px h-10 bg-gray-200"></div>
+                                    <div class="text-center"><p class="text-2xl font-bold text-brand-auxiliary">5</p><p class="text-xs text-gray-400">维度</p></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="hero-fade hero-fade-delay-4 flex flex-wrap items-center justify-center gap-3 mb-10">
+                        <button onclick="restartAssessment()" class="btn-bounce inline-flex items-center gap-2 px-6 py-3 bg-white/90 text-gray-700 border border-gray-200 rounded-full font-medium hover:bg-white"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>重新测评</button>
+                        <button onclick="window.print()" class="btn-bounce inline-flex items-center gap-2 px-6 py-3 bg-white/90 text-gray-700 border border-gray-200 rounded-full font-medium hover:bg-white"><i data-lucide="printer" class="w-4 h-4"></i>打印报告</button>
+                        <button onclick="copyProfileData()" class="btn-bounce inline-flex items-center gap-2 px-6 py-3 bg-brand-primary text-white rounded-full font-medium shadow-lift"><i data-lucide="copy" class="w-4 h-4"></i>复制数据</button>
+                    </div>
+                    <div class="hero-fade hero-fade-delay-4">
+                        <button onclick="scrollToSection('overview')" class="btn-bounce inline-flex items-center gap-2 px-8 py-4 bg-brand-primary text-white rounded-full font-medium text-lg shadow-lift"><i data-lucide="arrow-down" class="w-5 h-5"></i>开始查看报告</button>
+                    </div>
+                </div>
+            </section>
+
+            <div class="max-w-4xl mx-auto px-6 py-4"><div class="jp-divider">✦</div></div>
+
+            <!-- 人格总览 -->
+            <section id="overview" class="py-24 px-6">
+                <div class="max-w-6xl mx-auto">
+                    <div class="reveal mb-12"><p class="text-sm font-medium text-brand-primary mb-2">人格总览</p><h2 class="text-3xl md:text-4xl font-bold text-gray-800">看见自己的形状</h2></div>
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                        <div class="reveal reveal-delay-1 lg:col-span-7"><div class="rpt-glass rounded-3xl p-6 md:p-10 card-float"><div class="flex items-center justify-between mb-6"><h3 class="text-lg font-semibold text-gray-700">五维雷达图</h3><span class="text-xs text-gray-400">分数范围 5-20</span></div><div class="relative w-full max-w-md mx-auto aspect-square"><canvas id="radar-chart"></canvas></div></div></div>
+                        <div class="reveal reveal-delay-2 lg:col-span-5 space-y-6">
+                            <div class="rpt-glass rounded-3xl p-8"><p class="text-sm text-gray-500 mb-2">你是一位</p><h3 id="overview-archetype" class="text-3xl font-bold text-gray-800 mb-4">平衡探索者</h3><p id="overview-summary" class="text-gray-600 leading-relaxed mb-6"></p><div id="overview-keywords" class="flex flex-wrap gap-2 mb-6"></div><div class="rounded-2xl p-5" style="background:linear-gradient(135deg,rgba(74,158,214,0.07),rgba(126,200,227,0.07))"><div class="flex items-center justify-between"><div><p class="text-sm text-gray-500 mb-1">总体评分</p><p id="overview-score" class="text-3xl font-bold text-brand-primary">73.5</p></div><div class="w-12 h-12 rounded-full bg-white/80 flex items-center justify-center"><i data-lucide="sparkles" class="w-6 h-6 text-brand-primary"></i></div></div></div></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 维度轮播 -->
+            <section id="dimensions" class="py-24 px-6">
+                <div class="max-w-5xl mx-auto">
+                    <div class="reveal text-center mb-12"><p class="text-sm font-medium text-brand-primary mb-2">人格维度</p><h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-3">五个面向，一个你</h2><p class="text-gray-500">左右切换，深入了解每一个维度</p></div>
+                    <div class="reveal reveal-delay-1 relative">
+                        <div class="overflow-hidden rounded-3xl"><div id="dimension-carousel" class="carousel-track"></div></div>
+                        <button id="prev-dim" class="absolute left-0 md:-left-5 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full rpt-glass flex items-center justify-center text-gray-600 hover:text-brand-primary transition-all z-20 hidden md:flex"><i data-lucide="chevron-left" class="w-6 h-6"></i></button>
+                        <button id="next-dim" class="absolute right-0 md:-right-5 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full rpt-glass flex items-center justify-center text-gray-600 hover:text-brand-primary transition-all z-20 hidden md:flex"><i data-lucide="chevron-right" class="w-6 h-6"></i></button>
+                        <div id="dim-dots" class="flex items-center justify-center gap-2 mt-8"></div>
+                    </div>
+                    <p class="md:hidden text-center text-sm text-gray-400 mt-4 flex items-center justify-center gap-1"><i data-lucide="arrow-left-right" class="w-4 h-4"></i>左右滑动切换维度</p>
+                </div>
+            </section>
+
+            <!-- AI 分析师 -->
+            <section id="ai-agent-section" class="py-20 px-6">
+                <div class="max-w-4xl mx-auto"><div class="reveal ai-agent-card rpt-glass-strong rounded-3xl p-8 md:p-10"><div class="ai-agent-glow"></div><div class="relative z-10">
+                    <div class="flex flex-col md:flex-row items-center md:items-start gap-6 mb-8 text-center md:text-left"><div class="ai-avatar-ring flex-shrink-0"><div class="ai-avatar-inner"><i data-lucide="sparkles" class="w-7 h-7 text-white"></i></div></div><div class="flex-1"><div class="flex flex-col md:flex-row md:items-center gap-3 mb-2"><h2 class="text-2xl md:text-3xl font-bold text-gray-800">AI 人格分析师</h2><div class="flex items-center gap-1.5 justify-center md:justify-start"><span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span><span class="text-xs text-green-600 font-medium">在线</span></div></div><p class="text-sm text-gray-400 mt-1">已加载你的专属人格画像</p><p class="text-gray-500 leading-relaxed mt-3 max-w-lg">还想更了解自己？AI 已经阅读了你的测评结果，随时准备与你一起探索。</p></div></div>
+                    <div class="flex justify-center md:justify-start mb-10"><button id="ai-agent-cta" class="ai-cta-btn" onclick="openAiChat()"><i data-lucide="message-circle-heart" class="w-5 h-5"></i>立即开始对话<i data-lucide="arrow-right" class="w-4 h-4"></i></button></div>
+                    <div class="border-t border-gray-100 pt-6"><p class="text-sm text-gray-400 mb-4 text-center md:text-left">或者从一个话题开始：</p><div id="ai-suggested-questions" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div></div>
+                </div></div></div>
+            </section>
+
+            <!-- AI 建议 -->
+            <section id="suggestions" class="py-24 px-6">
+                <div class="max-w-6xl mx-auto">
+                    <div class="reveal text-center mb-12"><p class="text-sm font-medium text-brand-primary mb-2">AI 给你的建议</p><h2 class="text-3xl md:text-4xl font-bold text-gray-800 mb-3">为你量身定制的成长指南</h2><p class="text-gray-500">基于你的测评结果，这里有三条温柔提醒</p></div>
+                    <div id="ai-suggestions" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+                </div>
+            </section>
+
+            <!-- 开放题 -->
+            <section id="open-text" class="py-16 px-6"><div class="max-w-3xl mx-auto"><details class="reveal rpt-glass rounded-2xl overflow-hidden" open><summary class="flex items-center justify-between p-6 text-gray-600 hover:text-gray-800 transition-colors"><div class="flex items-center gap-3"><i data-lucide="message-square-plus" class="w-5 h-5 text-brand-primary"></i><span class="font-medium">开放题说明</span></div><i data-lucide="chevron-down" class="w-5 h-5 chevron"></i></summary><div class="px-6 pb-6 text-sm text-gray-500 leading-relaxed border-t border-gray-100 pt-4"><p id="open-text-content"></p></div></details></div></section>
+
+            <section class="py-8 px-6"><div class="max-w-3xl mx-auto text-center"><p class="text-sm text-gray-400 leading-relaxed">测评结果只是你当前状态的一个参考，不是永久标签，也不是专业诊断。</p></div></section>
+            <div class="h-32"></div>
+        </main>
+    </div>
+
+    <!-- AI 聊天模态 -->
+    <div id="ai-modal-overlay" class="ai-modal-overlay" role="dialog">
+        <div class="ai-modal rpt-glass-strong flex flex-col">
+            <div class="flex items-center justify-between px-6 py-5 border-b border-gray-100 bg-white/50">
+                <div class="flex items-center gap-3"><div class="ai-avatar-ring" style="width:44px;height:44px"><div class="ai-avatar-inner"><i data-lucide="sparkles" class="w-5 h-5 text-white"></i></div></div><div><p class="font-semibold text-gray-800">AI 人格分析师</p><div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-green-500"></span><span class="text-xs text-gray-500">在线 · 已加载你的专属人格画像</span></div></div></div>
+                <button id="ai-modal-close" class="w-9 h-9 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-5 space-y-4 custom-scroll">
+                <div class="chat-message-bot"><div class="w-8 h-8 rounded-full bg-gradient-to-br from-brand-primary to-brand-auxiliary flex items-center justify-center flex-shrink-0"><i data-lucide="bot" class="w-4 h-4 text-white"></i></div><div class="chat-bubble-bot"><p>你好呀 👋 我已经读完你的测评报告了。你可以问我关于职业方向、学习风格、人际关系，或者对某个维度分数感到好奇。</p></div></div>
+                <div class="pl-11"><p class="text-xs text-gray-400 mb-2">你可以试试这样问：</p><div id="ai-chat-quick-actions" class="grid grid-cols-1 gap-2"></div></div>
+            </div>
+            <div class="p-4 border-t border-gray-100 bg-white/50"><div class="flex items-center gap-2"><input id="ai-chat-input" type="text" placeholder="输入你的问题..." class="flex-1 px-5 py-3 rounded-full border border-gray-200 bg-white text-sm input-glow transition-all" onkeypress="if(event.key==='Enter')sendAiChatMessage()"><button id="ai-chat-send" class="w-11 h-11 rounded-full bg-brand-primary text-white flex items-center justify-center btn-bounce"><i data-lucide="send" class="w-4 h-4"></i></button></div></div>
+        </div>
+    </div>
+
+    <script>
+    // ════════════════════════════════════════════════════════════
+    // 海面闪烁粒子（CSS DOM）+ 天空飘浮光点
+    // ════════════════════════════════════════════════════════════
+    (function(){
+        const container = document.getElementById('sea-glitter');
+        const DOT_COUNT = 80;
+        let html = '';
+        for(let i=0;i<DOT_COUNT;i++){
+            // 混合海面闪烁 + 天空光点
+            const isSky = i < 12;
+            const x = Math.random()*100;
+            const y = isSky ? 5 + Math.random()*40 : 50 + Math.random()*45;
+            const dur = isSky ? 3 + Math.random()*4 : 2 + Math.random()*5;
+            const delay = Math.random()*6;
+            const size = isSky ? 1 + Math.random()*2 : 1.5 + Math.random()*3;
+            const color = isSky ? 'rgba(255,255,240,0.6)' : 'rgba(255,255,255,0.6)';
+            html += `<div class="glitter-dot" style="left:${x}%;top:${y}%;--dur:${dur}s;--delay:${delay}s;width:${size}px;height:${size}px;box-shadow:0 0 ${size*3}px ${size}px ${color}"></div>`;
+        }
+        container.innerHTML = html;
+    })();
+
+    // ============================================================
+    // FX Canvas：星空 + 流星 + 光线 + 飘云
+    // ============================================================
+    (function(){
+        const c = document.getElementById('fx-canvas');
+        const ctx = c.getContext('2d');
+        let W,H,t=0;function R(){W=c.width=innerWidth;H=c.height=innerHeight}R();addEventListener('resize',R);
+
+        // ── 星空（120颗，带闪烁）──
+        const stars=[];
+        for(let i=0;i<120;i++) stars.push({
+            x:Math.random()*W, y:Math.random()*H*0.38, // 只在天空区域
+            r:Math.random()*2.2+0.4,
+            baseAlpha:Math.random()*0.7+0.3,
+            twinkleSpeed:Math.random()*0.04+0.01,
+            twinklePhase:Math.random()*Math.PI*2,
+            // 大颗星有光晕
+            glow:Math.random()<0.25
+        });
+
+        // ── 流星（高频：每 500-2000ms 一波，每波 1-3 颗）──
+        const shootingStars=[];
+        function spawnShootingStar(forceX,forceY){
+            shootingStars.push({
+                x: forceX ?? (Math.random()*W*.6+W*.05),
+                y: forceY ?? (Math.random()*H*0.18),
+                vx: (Math.random()*3+2) * (Math.random()>.5?1:-1) * 0.7,
+                vy: Math.random()*2+1.5,
+                life:1, decay:Math.random()*.014+.006,
+                len:Math.random()*80+50
+            });
+        }
+        function scheduleNextMeteor(){
+            const delay = Math.random()*1500+500;
+            setTimeout(()=>{
+                if(!document.hidden){
+                    const burst = Math.floor(Math.random()*3)+1;
+                    for(let i=0;i<burst;i++) spawnShootingStar();
+                }
+                scheduleNextMeteor();
+            }, delay);
+        }
+        scheduleNextMeteor();
+
+        // ── 飘浮薄云 ──
+        const clouds=[];
+        for(let i=0;i<6;i++) clouds.push({
+            x:Math.random()*W, y:Math.random()*H*.42+H*.25,
+            w:Math.random()*260+160, h:Math.random()*40+22,
+            v:Math.random()*.2+.06, a:Math.random()*.18+.06
+        });
+
+        // ── 光柱 ──
+        const rays=[];
+        for(let i=0;i<5;i++) rays.push({
+            x:Math.random()*W, w:Math.random()*100+50,
+            h:Math.random()*H*.35+H*.15, a:Math.random()*.04+.015,
+            v:Math.random()*.1+.03, p:Math.random()*Math.PI*2
+        });
+
+        function anim(ts){
+            t=ts*.001;ctx.clearRect(0,0,W,H);
+
+            // ── 绘制星星 ──
+            stars.forEach(s=>{
+                const pulse=Math.sin(t*s.twinkleSpeed+s.twinklePhase)*.35+.65;
+                const alpha=s.baseAlpha*pulse;
+                if(alpha<.15) return;
+
+                // 星点
+                ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
+                ctx.fillStyle=`rgba(255,255,255,${alpha})`;ctx.fill();
+
+                // 大星辉光
+                if(s.glow&&pulse>.85){
+                    ctx.beginPath();ctx.arc(s.x,s.y,s.r*4,0,Math.PI*2);
+                    ctx.fillStyle=`rgba(255,255,255,${alpha*.2})`;ctx.fill();
+                    // 十字光芒
+                    ctx.save();ctx.globalAlpha=alpha*.25;
+                    ctx.strokeStyle='#fff';ctx.lineWidth=.5;
+                    ctx.beginPath();ctx.moveTo(s.x-s.r*8,s.y);ctx.lineTo(s.x+s.r*8,s.y);ctx.stroke();
+                    ctx.beginPath();ctx.moveTo(s.x,s.y-s.r*8);ctx.lineTo(s.x,s.y+s.r*8);ctx.stroke();
+                    ctx.restore();
+                }
+            });
+
+            // ── 绘制流星 ──
+            shootingStars.forEach(ss=>{
+                const alpha=ss.life;
+                const tailX=ss.x-ss.vx*ss.len, tailY=ss.y-ss.vy*ss.len;
+                const g=ctx.createLinearGradient(ss.x,ss.y,tailX,tailY);
+                g.addColorStop(0,`rgba(255,255,255,${alpha})`);
+                g.addColorStop(.15,`rgba(220,240,255,${alpha*.8})`);
+                g.addColorStop(1,'rgba(220,240,255,0)');
+                ctx.beginPath();ctx.moveTo(ss.x,ss.y);
+                ctx.lineTo(tailX,tailY);
+                ctx.strokeStyle=g;ctx.lineWidth=1.8;ctx.stroke();
+
+                // 头部亮点
+                ctx.beginPath();ctx.arc(ss.x,ss.y,2.5,0,Math.PI*2);
+                ctx.fillStyle=`rgba(255,255,255,${alpha})`;ctx.fill();
+                ctx.beginPath();ctx.arc(ss.x,ss.y,6,0,Math.PI*2);
+                ctx.fillStyle=`rgba(200,230,255,${alpha*.35})`;ctx.fill();
+
+                ss.x+=ss.vx;ss.y+=ss.vy;ss.life-=ss.decay;
+            });
+            // 清理死掉的流星
+            for(let i=shootingStars.length-1;i>=0;i--){
+                if(shootingStars[i].life<=0) shootingStars.splice(i,1);
+            }
+
+            // ── 绘制光柱 ──
+            rays.forEach(r=>{
+                const alpha=r.a+Math.sin(t*r.v+r.p)*.01;
+                const g=ctx.createLinearGradient(r.x,H*.42,r.x,H*.42+r.h);
+                g.addColorStop(0,`rgba(255,255,245,0)`);
+                g.addColorStop(.3,`rgba(255,255,245,${alpha})`);
+                g.addColorStop(.7,`rgba(255,253,240,${alpha*.5})`);
+                g.addColorStop(1,`rgba(255,253,240,0)`);
+                ctx.fillStyle=g;
+                const s=(r.x-W/2)*.06;
+                ctx.beginPath();ctx.moveTo(r.x-r.w/2,H*.42);ctx.lineTo(r.x-r.w/2+s,H*.42+r.h);ctx.lineTo(r.x+r.w/2+s,H*.42+r.h);ctx.lineTo(r.x+r.w/2,H*.42);ctx.closePath();ctx.fill();
+            });
+
+            // ── 绘制飘云 ──
+            clouds.forEach(cd=>{
+                ctx.save();ctx.globalAlpha=cd.a;
+                ctx.beginPath();
+                const rx=cd.w*.45,ry=cd.h*.5;
+                ctx.ellipse(cd.x,cd.y,rx,ry,0,0,Math.PI*2);ctx.ellipse(cd.x-rx*.55,cd.y-ry*.15,cd.w*.28,cd.h*.35,0,0,Math.PI*2);ctx.ellipse(cd.x+rx*.5,cd.y-ry*.1,cd.w*.32,cd.h*.3,0,0,Math.PI*2);
+                const g=ctx.createRadialGradient(cd.x,cd.y-ry*.2,0,cd.x,cd.y,cd.w*.5);
+                g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(.4,'rgba(255,255,255,.6)');g.addColorStop(1,'rgba(255,255,255,0)');
+                ctx.fillStyle=g;ctx.fill();ctx.restore();
+                cd.x+=cd.v;if(cd.x-cd.w>W){cd.x=-cd.w*1.5;cd.y=Math.random()*H*.38+H*.25}
+            });
+
+            requestAnimationFrame(anim);
+        }
+        requestAnimationFrame(anim);
+    })();
+
+    // ============================================================
+    // 题库 & 逻辑（与之前一致，略作压缩）
+    // ============================================================
+    const questions=[{id:1,dimension:"O",scenario:"旅行规划",text:"即将到来的长假，朋友提议去一个你从未去过且文化差异很大的国家旅行，你的第一反应是？",prompt:"请描述你面对全新、陌生体验时的典型反应。"},{id:2,dimension:"O",scenario:"艺术展览",text:"路过一家美术馆，正在展出一组风格抽象、晦涩难懂的现代艺术展，你会？",prompt:"请说明你对抽象艺术或陌生事物的态度。"},{id:3,dimension:"O",scenario:"学习平台",text:"学校引入了一套全新的学习管理系统，你需要从头学习，你会？",prompt:"请描述你面对学习中重大变化时的反应。"},{id:4,dimension:"O",scenario:"电影选择",text:"周末晚上选电影，你面前有一部逻辑烧脑的科幻片和一部情节简单的喜剧片，你倾向于？",prompt:"请说明你偏好的电影或阅读类型。"},{id:5,dimension:"O",scenario:"观点讨论",text:"饭桌上大家讨论一个极具争议的社会伦理问题（如AI伦理），你会？",prompt:"请描述你面对抽象或争议性话题时的倾向。"},{id:6,dimension:"C",scenario:"面对deadline",text:"老师布置了一个两周后截止的重要课程项目，你会？",prompt:"请描述你管理长期任务的方式。"},{id:7,dimension:"C",scenario:"桌面环境",text:"你的书桌或书架现在的状态是？",prompt:"请描述你保持整洁或处理琐事的习惯。"},{id:8,dimension:"C",scenario:"购物清单",text:"你去超市买东西之前，通常会？",prompt:"请描述你做计划或购物时的习惯。"},{id:9,dimension:"C",scenario:"承诺兑现",text:"你答应朋友周五前帮他一个忙，周三突然来了个好玩的活动邀请，你会？",prompt:"请描述你在面对承诺与诱惑时的选择。"},{id:10,dimension:"C",scenario:"学习细节",text:"你在撰写课程论文时发现里面有一个不太明显的错别字，你会？",prompt:"请描述你对学习细节的态度。"},{id:11,dimension:"E",scenario:"周末充电",text:"高压忙碌的一周后，周五晚上你精疲力尽，你希望如何度过周末？",prompt:"请描述你疲惫时偏好的恢复方式。"},{id:12,dimension:"E",scenario:"陌生聚会",text:"你被拉进一个全是陌生人的社交场合，你的状态通常是？",prompt:"请描述你在陌生社交场合的典型表现。"},{id:13,dimension:"E",scenario:"表达方式",text:"课堂讨论中你有一个很好的想法，你会？",prompt:"请描述你在团队中表达观点的方式。"},{id:14,dimension:"E",scenario:"成为焦点",text:"生日派对上大家突然为你唱生日歌并盯着你，你的感觉是？",prompt:"请描述你成为众人焦点时的感受。"},{id:15,dimension:"E",scenario:"沟通偏好",text:"你更倾向于哪种沟通方式来解决学习或生活中的问题？",prompt:"请描述你偏好的沟通方式。"},{id:16,dimension:"A",scenario:"朋友求助",text:"一位朋友深夜向你倾诉烦恼，但烦恼主要是他自己的失误造成的，你会？",prompt:"请描述你安慰或帮助他人时的典型方式。"},{id:17,dimension:"A",scenario:"利益冲突",text:"小组作业中你和队友方案严重分歧，你的方案明显对成绩更有利，你会？",prompt:"请描述你处理人际分歧的风格。"},{id:18,dimension:"A",scenario:"捡到财物",text:"你在商场捡到了装有贵重物品的钱包，周围没人，你会？",prompt:"请描述你在类似情境下的第一反应。"},{id:19,dimension:"A",scenario:"电影情节",text:"电影里主角为救爱狗牺牲了自己的逃生机会，你会？",prompt:"请描述你看到感人情节时的反应。"},{id:20,dimension:"A",scenario:"信任初识",text:"刚认识的新同学主动提出帮你带早餐，你会？",prompt:"请描述你对陌生人善意的态度。"},{id:21,dimension:"N",scenario:"突发事件",text:"正准备出门发现校园卡/身份证找不到了，有一场非常重要的考试不能迟到，你会？",prompt:"请描述你面对突发压力时的情绪反应。"},{id:22,dimension:"N",scenario:"批评反馈",text:"老师把你叫到办公室，严肃指出你作业中的数据错误，你会？",prompt:"请描述你面对批评时的情绪反应。"},{id:23,dimension:"N",scenario:"健康疑病",text:"最近常头痛，上网一搜发现很多重病都有头痛症状，你会？",prompt:"请描述你对身体不适时的担忧程度。"},{id:24,dimension:"N",scenario:"公开演讲",text:"需要在一二百人的课堂上发言，上台前一分钟，你会？",prompt:"请描述你在重要公开场合前的状态。"},{id:25,dimension:"N",scenario:"情绪恢复",text:"刚经历了一件很倒霉的事（如被诈骗了钱），现在的你会？",prompt:"请描述你经历挫折后的恢复速度。"}];
+    const options={A:{label:"A",score:4},B:{label:"B",score:3},C:{label:"C",score:2},D:{label:"D",score:1}};
+    const optionTexts={1:["非常兴奋，立刻研究当地风土人情，计划探索鲜为人知的角落。","比较感兴趣，愿意尝试，但选择热门景点确保安全舒适。","有些犹豫，担心语言不通或饮食不习惯。","不太想去，更愿意去熟悉的度假村。"],2:["走进去仔细欣赏，即使看不懂也努力感受其中的情绪和创意。","快速浏览一圈，看看色彩或构图，主要为了打发时间。","站在门口犹豫，觉得这类东西离自己生活太远。","直接略过，觉得乱涂乱画，浪费时间和金钱。"],3:["充满热情，主动挖掘新系统的高级功能。","按要求学习，尽快掌握基本操作完成任务。","略有抵触，觉得旧系统挺好，只在必须换时才勉强学习。","感到厌烦，私下抱怨，试图推迟使用新系统。"],4:["毫不犹豫选科幻片，喜欢脑洞大开引发思考的感觉。","可能选科幻片，只要评价不错就试试，太累也会考虑喜剧。","倾向于喜剧片，看电影为放松，不想动脑子。","坚决选喜剧片，不喜欢不切实际的幻想。"],5:["积极参与，提出独特甚至挑战常理的观点，享受思想碰撞。","适度加入，倾听大家意见，发表主流或中立看法。","保持安静，觉得话题太虚，不如聊生活琐事。","感到反感，认为谈论没定论的事毫无意义。"],6:["立即制定详细计划，每天按进度推进，提前完成留检查时间。","尽早开始，前一周做大部分，最后一周修改完善。","先放一放玩几天，最后一周熬夜赶工。","拖延到截止前一晚通宵突击，能交差就行。"],7:["井井有条，所有物品分类摆放，文件按序归档。","基本整洁，偶尔几张纸乱放，大体能找到东西。","有点凌乱，堆放杂物，找东西需翻一阵子。","非常混乱，文件零食电线混在一起。"],8:["列出详细清单，严格执行，不买计划外的。","列大概清单，写下必须买的，看到合适的顺手买点。","大概想一下，逛着逛着凭感觉拿。","完全随性，想买啥买啥，常忘买最重要的。"],9:["拒绝邀请，既然答应了先完成任务，诚信最重要。","调整安排，确保先帮朋友做完，时间来得及再去活动。","去活动但带着焦虑，想着晚上熬夜帮朋友做。","选择活动，觉得周五还没到，玩回来再说。"],10:["立刻修正，检查全文是否有类似错误，追求完美。","顺手改掉，觉得有错别字不好看，改了比较安心。","犹豫一下，时间充裕就改，赶时间就算了。","置之不理，觉得内容没问题就行。"],11:["呼朋唤友去KTV、聚餐，在热闹中满血复活。","社交一两次，约个朋友吃饭或家人出去玩。","宅家休息，看电视睡懒觉，不想社交。","彻底独处，关掉手机，一个人看书散步发呆。"],12:["如鱼得水，主动自我介绍，热情开启话题，很快成为焦点。","适应良好，有人搭话愉快交流，尝试加入一两个圈子。","略显拘谨，呆在熟悉的人身边或角落玩手机。","坐立难安，极度不自在，找借口离开或全程沉默。"],13:["大声快速表达，一边说一边配合手势，情绪饱满。","清晰阐述，等待合适时机发言，逻辑清楚。","小声提议或先私发同学，确认没问题再说。","写在文档里，不喜欢口头争辩。"],14:["非常享受，可能趁机讲笑话或搞怪，感觉很棒。","有点害羞但开心，笑着感谢，觉得是甜蜜时刻。","有些尴尬，希望快点结束，不知手放哪。","极度不适，想钻地缝，讨厌被注视。"],15:["面对面或电话，必须听到声音看到人才能高效沟通。","即时通讯软件，方便快捷也能感到情绪。","邮件或留言，留出思考整理时间。","尽量避免沟通，最好自己查资料解决。"],16:["温柔安慰，哪怕是他错了，先理解他的痛苦。","表示同情但也委婉指出问题所在。","理性分析直接告诉他哪里做错该怎么补救。","直言不讳甚至生气批评，'早告诉过你会这样'。"],17:["主动退让，维护团队和谐，不想发生争吵。","寻求折中，建议融合意见，哪怕降低方案质量。","据理力争，坚持观点尝试说服他，语气保持专业。","强硬到底，直接向老师汇报或毫不留情反驳。"],18:["毫不犹豫立刻送失物招领处，想办法联系失主。","会交上去，觉得这是应该做的。","犹豫片刻看一眼多少钱，虽然最终会交。","据为己有，觉得这是运气。"],19:["感动落泪，完全沉浸在悲伤情绪中。","有些感动，能理解这种情感。","觉得不值，认为人比狗重要太冲动。","感到可笑，觉得是编剧煽情桥段。"],20:["充满感激，立刻接受并表示感谢。","礼貌接受，觉得友好表示，下次记得还。","保持警惕，婉言拒绝或怀疑别有用心。","直接拒绝，不喜欢欠人情。"],21:["极度恐慌心跳加速，感到天塌了完全乱阵脚。","非常焦急，一边抱怨一边翻箱倒柜。","有些烦躁，深呼吸告诉自己冷静快速回想。","保持冷静，迅速制定备用方案。"],22:["深受打击，觉得老师对我失望，难过好几天。","情绪低落，心里委屈觉得努力白费了。","有些自责但能调节，想着下次注意就好。","坦然接受情绪不受影响，改正后就忘了。"],23:["灾难化想象，坚信自己得绝症焦虑睡不着。","非常担忧，立刻想去医院做全身检查。","适度注意，觉得多休息就好，没好再看医生。","不在意，觉得可能没睡好过两天自然好。"],24:["濒临崩溃，大脑空白甚至想呕吐逃跑。","紧张焦虑心跳很快，一直想万一忘词怎么办。","有点紧张深呼吸几次，反而更集中。","甚至兴奋，当成展示自己的机会心态平和。"],25:["深陷泥潭，反复回想细节，几天几周都愤怒抑郁。","需要较长时间，一周左右缓解。","较快恢复，郁闷一晚上第二天基本正常。","迅速翻篇，几乎不影响当下心情。"],};
+    const dimensionLabels={O:"开放性 Openness",C:"尽责性 Conscientiousness",E:"外向性 Extraversion",A:"宜人性 Agreeableness",N:"神经质 Neuroticism"};
+    const appState={user:{name:'你'},reportDate:new Date().toLocaleDateString('zh-CN').replace(/\//g,'.'),results:{O:{total:0,avg:0,level:'中'},C:{total:0,avg:0,level:'中'},E:{total:0,avg:0,level:'中'},A:{total:0,avg:0,level:'中'},N:{total:0,avg:0,level:'中'}},openText:{count:0,dimensions:[],note:''},activeDimensionIndex:0};
+    const dimensionData={O:{key:'O',name:'开放性',nameEn:'Openness',color:'#4A9ED6',icon:'compass',levels:{高:{tagline:'你对世界有一种「还没看完」的好奇心',definition:'对你来说，熟悉的东西容易变成背景，而陌生的、复杂的、甚至有点晦涩的东西才会吸引你的注意。你不只是想知道「是什么」，更想知道「如果…会怎样」。',campus:['选课时会被那些「看起来很难但有意思」的通识课吸引。','看到抽象艺术展海报，你可能会停下来看一会儿。','聊天时你更愿意讨论「AI会不会有自我意识」这类没标准答案的话题。'],gifts:'你容易找到学习之外的意义感。你不太容易被「标准答案」困住。',shadows:'有时会因为想得太远看得太杂，分散了眼前的精力。',tip:'好奇心是你的燃料，但别忘了给期末考试留一张「必做清单」。'},中:{tagline:'你既愿意尝试新鲜事物，也会尊重自己的舒适区',definition:'你不会拒绝所有变化，但也不会为了变化而变化。对你来说，「有意思」和「实用」都很重要。',campus:['你会尝试一门新选修课，但前提是对专业或发展有帮助。','科幻片和喜剧片你都会看，取决于当天累不累。','讨论争议话题时你愿意听不同观点，但不太主动成为挑事者。'],gifts:'你能在稳定和创新间找到平衡。',shadows:'有时在「想试试」和「算了太麻烦」之间犹豫太久。',tip:'每学期给自己一次「无理由尝试」：选一门完全陌生的课。'},低:{tagline:'你更信任已经被验证过的东西',definition:'对你来说，未知意味着不确定，而确定感让你安心。你偏爱具体、实用、可预期的经验。',campus:['你更喜欢有明确大纲和评分标准的课程。','出去玩倾向于去熟悉的地方吃熟悉的菜。','你更擅长把例题吃透而非探索课本外的延伸。'],gifts:'你注重细节执行力强，别人天马行空时你能看到现实约束。',shadows:'过于依赖熟悉路径可能让你在面对新事物时产生抵触。',tip:'偶尔允许自己「笨拙地尝试一次新事物」，你会发现未知没想象中可怕。'}}},C:{key:'C',name:'尽责性',nameEn:'Conscientiousness',color:'#5DB8A5',icon:'clipboard-list',levels:{高:{tagline:'你内心住着一位「计划通」',definition:'对你来说，把事情提前安排好、按部就班完成本身就是一种安心。你不喜欢被截止日期追着跑。',campus:['小组作业里你常是最早打开文档列出分工表的人。','你的书桌和电脑文件夹大概率有清晰分类。','你会在期中前就开始整理复习计划。'],gifts:'你是那种「说到做到」的人，大家容易信任你。',shadows:'当计划被打乱时你可能会特别焦虑。',tip:'计划是为了服务生活，允许自己有一天什么都不做。'},中:{tagline:'你懂得规划，也懂得灵活',definition:'你不会把事情拖到最后一刻，但也不会把每分钟都排满。对你来说「完成」比「完美」重要。',campus:['你会提前一周写论文但不会提前一个月。','小组作业按时完成自己的部分但可能不主动当组长。','桌面偶尔乱但在交作业前一定整理干净。'],gifts:'你能在自律和自由间找到舒适的节奏。',shadows:'有时在「再玩一会儿」和「该学习了」之间反复横跳。',tip:'把你真正重视的1-2件事写进日程表，其余允许弹性。'},低:{tagline:'你更像一个「即兴派」',definition:'你不喜欢被条条框框束缚，更愿意跟随当下的感觉行动。生活是一场探索而非一张待办清单。',campus:['你常在截止日期前才开始动笔，但在压力下爆发灵感。','你的桌面「乱中有序」只有自己找得到。','容易对新鲜事物产生兴趣但坚持下来的不多。'],gifts:'你灵活应变能力强，能在混乱中找到捷径。',shadows:'拖延和遗漏可能让你错过一些机会。',tip:'试试把大任务拆成「只花10分钟」的第一步，启动比计划重要。'}}},E:{key:'E',name:'外向性',nameEn:'Extraversion',color:'#E89860',icon:'zap',levels:{高:{tagline:'你是一盏需要从人群中获取能量的灯',definition:'社交、表达、被关注，这些对别人可能是消耗，对你却是充电。你倾向于把想法说出来。',campus:['社团招新班级聚会里你常是主动搭话活跃气氛的人。','遇到问题更愿意直接找人聊而非自己闷头想。','周末一直独处你可能会感到无聊低落。'],gifts:'你容易建立人脉抓住机会，在需要表达的场合很出彩。',shadows:'独处时可能会感到不安，或在没想清楚时就说太多。',tip:'热闹很好，但偶尔关掉手机独处一小时。'},中:{tagline:'你既需要人，也需要独处',definition:'你可以享受聚会但一段时间后就想回家；可以安静听讲但有好想法时也愿意分享。',campus:['你会参加社团活动但不会把所有晚上排满。','小组汇报能讲清楚但更喜和熟悉的人搭档。','疲惫时选择宅宿舍恢复而非继续社交。'],gifts:'你能根据情境切换模式。',shadows:'有时纠结去还是不去，在犹豫中错过一些时光。',tip:'你的节奏就是对的节奏，不必强迫自己。'},低:{tagline:'你是一块需要安静来充电的电池',definition:'人群和噪音对你是消耗，独处、阅读、深度对话才是能量来源。你更喜欢有质量的连接。',campus:['社交后需要一个人待一会儿才能恢复。','课堂上更习惯先想清楚再发言。','有一两个非常亲近的朋友胜过泛泛之交。'],gifts:'你善于深度思考、倾听和观察。',shadows:'在需要主动表现的场合可能因紧张错失机会。',tip:'内向不是缺陷，只需在必要时给自己一句「我可以先说」的勇气。'}}},A:{key:'A',name:'宜人性',nameEn:'Agreeableness',color:'#E87078',icon:'heart-handshake',levels:{高:{tagline:'你天生容易感知到别人的情绪',definition:'你愿意为别人着想，和谐的人际关系往往比「赢」更重要。你很容易原谅也很容易把别人需求放前面。',campus:['朋友深夜倾诉时哪怕自己也很累也会耐心听完。','小组分歧时倾向让步或找折中避免冲突。','很难直接拒绝别人的请求哪怕自己很忙。'],gifts:'你是身边人的「情绪避风港」，大家愿意信任你。',shadows:'过度迁就可能让你压抑真实想法，甚至被利用。',tip:'善良很珍贵，但你的需求也同样重要。练习说「我可以帮你但今晚不行」。'},中:{tagline:'你既懂得照顾别人，也懂得保护自己',definition:'你愿意帮忙但不会牺牲自己的底线。相信合作但也不怕表达不同意见。',campus:['小组作业倾听队友想法，但如果你的方案更好也会据理力争。','朋友遇麻烦会安慰但也会指出问题所在。','能在「对别人好」和「对自己公平」间找到平衡。'],gifts:'你既有同理心又有边界感，是难得的「理性温暖型」成员。',shadows:'有时在「要和谐」和「要坚持」之间拉扯，做决定慢些。',tip:'你的平衡感本身就是优势，不必要求永远让所有人满意。'},低:{tagline:'你更习惯用逻辑和效率看待事情',definition:'你直率独立，对「人情世故」没那么敏感。正确和公平往往比「大家都开心」更重要。',campus:['小组讨论直接指出方案问题哪怕气氛有点僵。','朋友问意见时倾向于说真话而非好听的话。','对陌生人的善意保持警惕觉得无功不受禄。'],gifts:'你是那个在混乱中看清本质的人，能做出冷静理性的判断。',shadows:'过于直接的表达可能让敏感的人受伤。',tip:'真话可以包裹在温柔的语气里，逻辑很锋利但不必每次都出鞘。'}}},N:{key:'N',name:'神经质',nameEn:'Neuroticism',color:'#4A9ED6',icon:'waves',levels:{高:{tagline:'你的情绪雷达非常灵敏',definition:'你能感受到很细微的压力和变化，体验世界的方式更强烈。你不是「想太多」只是感受得太丰富。',campus:['考哪怕复习很好也会担心「万一考砸了怎么办」。','老师一句批评可能让你难过很久。','身体不舒服时会忍不住往最坏情况想。'],gifts:'你对风险敏感能提前发现问题，也更容易共情他人痛苦。',shadows:'情绪起伏大容易消耗能量，陷入焦虑自责或失眠。',tip:'你的敏感是天赋但它需要休息。当大脑灾难化想象时问自己：「最坏的结果真会发生吗？」'},中:{tagline:'你大多数时候情绪稳定，但压力来了也会波动',definition:'你不会被每件小事击垮，但遇到挫折也会郁闷一阵子。属于正常人的情绪起伏。',campus:['考失利会让你难受但一两天后基本能恢复。','被批评时不开心但能冷静分析对错。','遇突发状况会紧张但通常能控制场面。'],gifts:'你既能感受生活的重量也不会被它压垮。',shadows:'压力累积太多时可能突然崩溃而自己没意识到已撑了很久。',tip:'情绪不需要时刻稳定才正常，累的时候允许自己暂停一下。'},低:{tagline:'你的情绪底盘很稳',definition:'遇到问题倾向先想「怎么解决」而非陷入情绪风暴。对挫折恢复速度快，不容易被外界评价牵着走。',campus:['考前紧张感有限更关注「还能复习什么」。','被批评时聚焦问题本身而非反复自我怀疑。','遇倒霉事比较容易翻篇。'],gifts:'你抗压能力强能在混乱中保持清醒，是团队的稳定器。',shadows:'有时冷静可能被误解为冷漠。',tip:'稳定是你的超能力，但偶尔也让身边人看到你的情绪。'}}}};
+    const overallPortrait={O:{高:'对世界有一种「还没看完」的好奇心',中:'既愿意尝试新鲜事物也尊重舒适区',低:'更信任已被验证过的具体可预期的事物'},C:{高:'内心住着一位「计划通」',中:'懂得规划也懂得灵活',低:'更喜欢跟随当下感觉的「即兴派」'},E:{高:'你是一盏需要从人群中获取能量的灯',中:'你既需要人也需要独处',低:'你是一块需要安静来充电的电池'},A:{高:'你天生容易感知到别人的情绪',中:'你既懂得照顾别人也懂得保护自己',低:'你更习惯用逻辑和效率看待事情'},N:{高:'情绪雷达非常灵敏',中:'大多数时候情绪稳定但压力来了也会波动',低:'情绪底盘很稳'}};
+    const archetypeRules=[{test:r=>r.O.level==='高'&&r.E.level==='高',name:'热情探索者'},{test:r=>r.O.level==='高'&&r.E.level==='低',name:'沉静思考者'},{test:r=>r.C.level==='高'&&r.N.level==='低',name:'稳健执行者'},{test:r=>r.A.level==='高'&&r.E.level==='高',name:'温暖连接者'},{test:r=>r.A.level==='高'&&r.E.level==='低',name:'深度倾听者'},{test:r=>r.N.level==='低',name:'从容稳定者'},{test:()=>true,name:'平衡探索者'}];
+    const aiSuggestions=[{icon:'book-open',title:'学习建议',color:'brand-primary',bg:'from-brand-primary/10 to-brand-primary/5',content:'你的开放性较高，适合用「主题式学习」替代死记硬背。每学期选1-2个真正感兴趣的跨学科方向深入探索，同时用清单管理把好奇心锚定在考试范围内。'},{icon:'sprout',title:'成长建议',color:'brand-auxiliary',bg:'from-brand-auxiliary/10 to-brand-auxiliary/5',content:'成长的关键在于「完成」而非「完美」。把大目标拆成每周可执行的小步骤，允许自己有探索和走弯路的余量。'},{icon:'users',title:'人际建议',color:'brand-warm',bg:'from-brand-warm/10 to-brand-warm/5',content:'你善于感知他人情绪，也容易在关系中让渡自己的需求。练习用「我可以帮你但今晚不行」设立边界，善良会更有力量。'}];
+    const aiSuggestedQuestions=[{icon:'briefcase',text:'根据我的性格，适合什么样的工作？'},{icon:'book-open',text:'我的学习风格有什么特点？'},{icon:'users',text:'我在人际关系中要注意什么？'},{icon:'heart',text:'为什么我容易焦虑，可以怎么调节？'}];
+
+    let currentQuestion=0,answers={},radarChart=null,currentProfile=null,chatMessages=[],chatState={isOpen:false};
+    const API_BASE_URL="";let backendAvailable=null;
+    async function checkBackend(){try{const r=await fetch(`${API_BASE_URL}/api/health`,{method:"GET",signal:AbortSignal.timeout(3000)});if(r.ok){const d=await r.json();backendAvailable=d.api_key_configured===true;return backendAvailable}}catch(e){}backendAvailable=false;return false}checkBackend();
+
+    function startAssessment(){document.getElementById('welcome-page').classList.add('hidden');document.getElementById('assessment-page').classList.remove('hidden');currentQuestion=0;answers={};renderQuestion()}
+    function renderQuestion(){const q=questions[currentQuestion],c=document.getElementById('question-container'),t=optionTexts[q.id];let h=`<div class="q-badge">第 ${q.id} 题</div><div class="q-text">【${q.scenario}】${q.text}</div><div class="options">`;['A','B','C','D'].forEach((l,i)=>{const s=answers[q.id]&&answers[q.id].choice===l?'selected':'';h+=`<div class="option opt-${l.toLowerCase()} ${s}" onclick="selectOption('${l}')"><span class="option-label">${l}</span><span class="option-text">${t[i]}</span></div>`});const eS=answers[q.id]&&answers[q.id].choice==='E'?'selected':'';h+=`<div class="option opt-e ${eS}" onclick="selectOption('E')"><span class="option-label">E</span><span class="option-text">以上都不符合，我想自己说明</span></div>`;if(answers[q.id]&&answers[q.id].choice==='E'){const a=answers[q.id];h+=`<div class="open-text-area"><textarea id="open-text" placeholder="${q.prompt}" oninput="updateOpenText()">${a.openText||''}</textarea><div id="open-text-actions">${getOATHtml(a)}</div><div id="open-text-feedback">${getOTFHtml(a)}</div></div>`}h+='</div>';c.innerHTML=h;const p=((currentQuestion+1)/questions.length)*100;document.getElementById('current-num').textContent=currentQuestion+1;document.getElementById('progress-fill').style.width=p+'%';document.getElementById('progress-percent').textContent=Math.round(p)+'%';document.getElementById('prev-btn').disabled=currentQuestion===0;document.getElementById('next-btn').textContent=currentQuestion===questions.length-1?'查看报告':'下一题';updateNextButton()}
+    function selectOption(l){const q=questions[currentQuestion];answers[q.id]={choice:l,openText:'',score:0,scoring:false,reason:''};if(l!=='E')answers[q.id].score=options[l].score;renderQuestion();updateNextButton();if(l==='E'){const t=document.getElementById('open-text');if(t)t.focus()}}
+    function updateOpenText(){const q=questions[currentQuestion],t=document.getElementById('open-text');if(t&&answers[q.id]){const tx=t.value;answers[q.id].openText=tx;if(answers[q.id].score>0){answers[q.id].score=0;answers[q.id].reason='';answers[q.id].isFallback=false;answers[q.id].errorMsg=''}updateOpenTextUI()}}
+    function getOATHtml(a){if(a.openText&&a.openText.trim().length>=3&&a.score===0&&!a.scoring)return'<button class="btn btn-primary" style="margin-top:12px" onclick="confirmOpenTextScore()">确定本题，让 AI 评分</button>';return''}
+    function getOTFHtml(a){if(a.errorMsg)return`<div style="margin-top:12px;padding:12px;background:rgba(255,240,240,.7);border-radius:8px;color:#b04850;font-size:14px">${a.errorMsg}</div>`;if(a.scoring)return'<div style="margin-top:12px;padding:12px;background:rgba(74,158,214,.08);border-radius:8px;color:#3B82C4;font-size:14px">AI 正在评分……</div>';if(a.score>0&&a.openText&&a.openText.trim().length>=3){const l=a.isFallback?'本地规则评分':'AI 评分完成';return`<div style="margin-top:12px;padding:12px;background:rgba(240,255,244,.7);border-radius:8px;color:#2a8872;font-size:14px">${l}：${a.score.toFixed(1)} 分。${a.reason||''}</div>`}return''}
+    function updateOpenTextUI(){const a=answers[questions[currentQuestion].id];if(!a)return;const ae=document.getElementById('open-text-actions'),fe=document.getElementById('open-text-feedback');if(ae)ae.innerHTML=getOATHtml(a);if(fe)fe.innerHTML=getOTFHtml(a);updateNextButton()}
+    function confirmOpenTextScore(){const q=questions[currentQuestion],a=answers[q.id];if(!a||!a.openText||a.openText.trim().length<3){alert("请先输入补充说明（至少3个字）");return}scoreOpenTextWithBackend(q,a.openText)}
+    async function scoreOpenTextWithBackend(q,text){if(answers[q.id]){answers[q.id].scoring=true;answers[q.id].errorMsg='';updateNextButton()}if(backendAvailable===false){const s=scoreOpenTextLocal(text);if(answers[q.id]){answers[q.id].score=s;answers[q.id].reason="本地规则评分（后端不可用）";answers[q.id].scoring=false;answers[q.id].isFallback=true}updateOpenTextUI();return}if(backendAvailable===null){await checkBackend();if(backendAvailable===false){scoreOpenTextWithBackend(q,text);return}}try{const t=optionTexts[q.id],r=await fetch(`${API_BASE_URL}/api/score`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question_id:q.id,dimension:q.dimension,question_text:q.text,options:{A:t[0],B:t[1],C:t[2],D:t[3]},open_text:text})}),d=await r.json();if(answers[q.id]){if(d.error){const e=d.error||'';answers[q.id].errorMsg=e.includes('API Key')||e.includes('401')?'API Key 无效':(e.includes('余额')||e.includes('402')||e.includes('429')?'API 账户余额不足':`后端错误：${e}`);answers[q.id].score=scoreOpenTextLocal(text);answers[q.id].reason=`后端评分失败：${e}`;answers[q.id].isFallback=true}else if(d.fallback){answers[q.id].score=d.score;answers[q.id].reason=d.reason||"LLM 评分失败";answers[q.id].isFallback=true;answers[q.id].errorMsg=`${d.reason||'后端评分失败'}`}else{answers[q.id].score=d.score;answers[q.id].reason=d.reason||"LLM 评分";answers[q.id].isFallback=false;answers[q.id].errorMsg=''}answers[q.id].scoring=false}}catch(e){backendAvailable=false;if(answers[q.id]){answers[q.id].score=scoreOpenTextLocal(text);answers[q.id].reason="后端连接失败";answers[q.id].scoring=false;answers[q.id].isFallback=true;answers[q.id].errorMsg='无法连接后端'}}updateOpenTextUI()}
+    function updateNextButton(){const q=questions[currentQuestion],a=answers[q.id],b=document.getElementById('next-btn');if(!a){b.disabled=true;return}if(a.choice==='E'){if(!a.openText||a.openText.trim()===''){b.disabled=true;b.textContent='请先输入补充说明';return}if(a.scoring){b.disabled=true;b.textContent='AI 评分中...';return}if(a.score===0){b.disabled=true;b.textContent='请先点击"确定本题，让 AI 评分"';return}}b.textContent=currentQuestion===questions.length-1?'查看报告':'下一题';b.disabled=false}
+    function nextQuestion(){if(currentQuestion<questions.length-1){currentQuestion++;renderQuestion()}else showResult()}
+    function prevQuestion(){if(currentQuestion>0){currentQuestion--;renderQuestion()}}
+    function scoreOpenTextLocal(text){if(!text||text.trim().length<3)return 2.5;const iw=["甚至","超额","必须","立刻","绝对","极度享受","完全无法忍受","总是","一定","完全","非常","极其","特别","格外","毫无疑问"],ww=["偶尔","尽量","看心情","不得不","有点","虽然","但是","有时","看情况","一半一半","可能","大概","勉强","被迫","不得已","懒得","不太想","不情愿","抗拒","讨厌","不喜欢"],mw=["有时候","看情况","一半一半","视情况而定","时好时坏","不一定"];let s=2.5;const ic=iw.reduce((c,w)=>c+(text.includes(w)?1:0),0),wc=ww.reduce((c,w)=>c+(text.includes(w)?1:0),0),mc=mw.reduce((c,w)=>c+(text.includes(w)?1:0),0);if(ic>wc&&mc===0)s=3.5;else if(wc>ic&&mc===0)s=1.5;else if(mc>0||(ic>0&&wc>0))s=2.5;else if(ic>0)s=3.5;else if(wc>0)s=1.5;if(text.trim().length<5)s=Math.min(s,2.5);return Math.max(1,Math.min(4,s))}
+
+    function escapeHtml(t){const d=document.createElement('div');d.textContent=t;return d.innerHTML}
+    function getLevelClass(l){return l==='高'?'level-high':(l==='中'?'level-mid':'level-low')}
+    function computeArchetype(r){const ru=archetypeRules.find(x=>x.test(r));return ru?ru.name:'平衡探索者'}
+    function generateOverallPortrait(r){const d=['O','C','E','A','N'],p=d.map(x=>overallPortrait[x][r[x].level]);return`你像是一个${p[0]}的人。${p[2]}；${p[3]}。同时你${p[1]}，而${p[4]}。`}
+    function computeTotalScore(r){return Object.values(r).reduce((s,x)=>s+x.total,0).toFixed(1)}
+    function getKeywords(r){const m={O:{高:'探索欲',中:'务实',低:'稳健'},C:{高:'责任感',中:'灵活',低:'随性'},E:{高:'外向',中:'平衡',低:'内省'},A:{高:'共情',中:'独立',低:'理性'},N:{高:'敏感',中:'真实',低:'稳定'}};return[...new Set(['O','C','E','A','N'].map(d=>m[d][r[d].level]))]}
+    function scrollToSection(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:'smooth'})}
+
+    function renderHero(){const a=computeArchetype(appState.results),p=generateOverallPortrait(appState.results);document.getElementById('hero-archetype').textContent=a;document.getElementById('hero-summary').textContent=p;document.getElementById('hero-score').textContent=computeTotalScore(appState.results)}
+    function renderOverview(){const a=computeArchetype(appState.results),p=generateOverallPortrait(appState.results),k=getKeywords(appState.results);document.getElementById('overview-archetype').textContent=a;document.getElementById('overview-summary').textContent=p;document.getElementById('overview-score').textContent=computeTotalScore(appState.results);const kc=['bg-brand-primary/10 text-brand-primary','bg-brand-auxiliary/10 text-brand-auxiliary','bg-brand-warm/10 text-brand-warm','bg-brand-coral/10 text-brand-coral','bg-brand-primary/10 text-brand-primary'];document.getElementById('overview-keywords').innerHTML=k.map((kw,i)=>`<span class="tag-pill ${kc[i%kc.length]}">${escapeHtml(kw)}</span>`).join('')}
+    function initRadarChart(){const c=document.getElementById('radar-chart').getContext('2d'),l=['开放性','尽责性','外向性','宜人性','神经质'],d=['O','C','E','A','N'].map(x=>appState.results[x].total),pc=d.map((_,i)=>i===appState.activeDimensionIndex?'#4A9ED6':'rgba(74,158,214,.4)'),pr=d.map((_,i)=>i===appState.activeDimensionIndex?8:4);radarChart=new Chart(c,{type:'radar',data:{labels:l,datasets:[{label:'你的得分',data:d,backgroundColor:'rgba(74,158,214,.1)',borderColor:'#4A9ED6',borderWidth:2,pointBackgroundColor:pc,pointBorderColor:'#fff',pointBorderWidth:2,pointRadius:pr,pointHoverRadius:10}]},options:{responsive:true,maintainAspectRatio:true,scales:{r:{min:5,max:20,ticks:{stepSize:5,backdropColor:'transparent',color:'#3A4A5A',font:{size:12,weight:'600'}},grid:{color:'rgba(74,158,214,.12)'},angleLines:{color:'rgba(74,158,214,.15)'},pointLabels:{font:{size:14,weight:'700'},color:cx=>cx.index===appState.activeDimensionIndex?'#2C5880':'#2A3A4A'}}},plugins:{legend:{display:false}}}})}
+    function updateRadarHighlight(){if(!radarChart)return;const n=5;radarChart.data.datasets[0].pointBackgroundColor=Array.from({length:n},(_,i)=>i===appState.activeDimensionIndex?'#4A9ED6':'rgba(74,158,214,.3)');radarChart.data.datasets[0].pointRadius=Array.from({length:n},(_,i)=>i===appState.activeDimensionIndex?8:4);radarChart.update()}
+    function renderDimensionCarousel(){const t=document.getElementById('dimension-carousel'),d=document.getElementById('dim-dots'),ds=['O','C','E','A','N'];t.innerHTML=ds.map((d,i)=>{const dim=dimensionData[d],r=appState.results[d],p=dim.levels[r.level],lc=getLevelClass(r.level);return`<div class="carousel-slide ${i===appState.activeDimensionIndex?'active':''}" data-index="${i}"><div class="rpt-glass rounded-3xl p-6 md:p-10 mx-1"><div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8 pb-6 border-b border-gray-100"><div class="flex items-center gap-4"><div class="w-12 h-12 rounded-2xl flex items-center justify-center" style="background:${dim.color}18"><i data-lucide="${dim.icon}" class="w-6 h-6" style="color:${dim.color}"></i></div><div><h3 class="text-2xl font-bold text-gray-800">${dim.name} <span class="text-base font-normal text-gray-400">${dim.nameEn}</span></h3><p class="text-sm text-gray-500">维度 ${i+1} / 5</p></div></div><div class="flex items-center gap-4"><span class="level-badge ${lc}">${r.level}</span><div class="text-right"><p class="text-2xl font-bold" style="color:${dim.color}">${r.total.toFixed(1)}</p><p class="text-xs text-gray-400">总分 / 20</p></div></div></div><div class="mb-8"><p class="text-xl md:text-2xl font-semibold text-gray-800 leading-relaxed">${escapeHtml(p.tagline)}</p></div><div class="grid grid-cols-1 md:grid-cols-2 gap-6"><div class="space-y-6"><div class="bg-white/60 rounded-2xl p-5"><h4 class="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-3"><i data-lucide="info" class="w-4 h-4 text-brand-primary"></i>这个维度在说什么</h4><p class="text-gray-600 leading-relaxed text-sm">${escapeHtml(p.definition)}</p></div><div class="bg-white/60 rounded-2xl p-5"><h4 class="flex items-center gap-2 text-sm font-semibold text-gray-700 mb-3"><i data-lucide="school" class="w-4 h-4 text-brand-primary"></i>在大学生活里</h4><ul class="space-y-2">${p.campus.map(it=>`<li class="flex items-start gap-2 text-sm text-gray-600 leading-relaxed"><span class="w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0" style="background:${dim.color}"></span>${escapeHtml(it)}</li>`).join('')}</ul></div></div><div class="space-y-6"><div class="rounded-2xl p-5" style="background:rgba(93,184,165,.1)"><h4 class="flex items-center gap-2 text-sm font-semibold text-brand-auxiliary mb-2"><i data-lucide="gift" class="w-4 h-4"></i>礼物</h4><p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(p.gifts)}</p></div><div class="rounded-2xl p-5" style="background:rgba(232,152,96,.1)"><h4 class="flex items-center gap-2 text-sm font-semibold text-brand-warm mb-2"><i data-lucide="cloud-moon" class="w-4 h-4"></i>阴影</h4><p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(p.shadows)}</p></div><div class="rounded-2xl p-5 border border-brand-primary/20 bg-brand-primary/5"><h4 class="flex items-center gap-2 text-sm font-semibold text-brand-primary mb-2"><i data-lucide="lightbulb" class="w-4 h-4"></i>一个小提醒</h4><p class="text-sm text-gray-700 leading-relaxed italic">${escapeHtml(p.tip)}</p></div></div></div></div></div>`}).join('');d.innerHTML=ds.map((_,i)=>`<button class="w-2.5 h-2.5 rounded-full transition-all ${i===appState.activeDimensionIndex?'bg-brand-primary w-6':'bg-gray-300 hover:bg-gray-400'}" data-index="${i}"></button>`).join('');lucide.createIcons({nodes:t.querySelectorAll('[data-lucide]')});lucide.createIcons({nodes:d});updateCarouselTransform()}
+    function updateCarouselTransform(){const t=document.getElementById('dimension-carousel');t.style.transform=`translateX(-${appState.activeDimensionIndex*100}%)`;t.querySelectorAll('.carousel-slide').forEach((s,i)=>s.classList.toggle('active',i===appState.activeDimensionIndex));document.getElementById('dim-dots').querySelectorAll('button').forEach((b,i)=>{b.className=i===appState.activeDimensionIndex?'w-2.5 h-2.5 rounded-full transition-all bg-brand-primary w-6':'w-2.5 h-2.5 rounded-full transition-all bg-gray-300 hover:bg-gray-400'})}
+    function goToDimension(i){appState.activeDimensionIndex=Math.max(0,Math.min(4,i));updateCarouselTransform();updateRadarHighlight()}
+    function nextDimension(){goToDimension(appState.activeDimensionIndex+1)}function prevDimension(){goToDimension(appState.activeDimensionIndex-1)}
+    function renderAISuggestions(){const c=document.getElementById('ai-suggestions');c.innerHTML=aiSuggestions.map(item=>`<div class="reveal rpt-glass rounded-3xl p-7 card-float"><div class="w-12 h-12 rounded-2xl bg-gradient-to-br ${item.bg} flex items-center justify-center mb-5"><i data-lucide="${item.icon}" class="w-6 h-6 text-${item.color}"></i></div><h3 class="text-xl font-bold text-gray-800 mb-3">${escapeHtml(item.title)}</h3><p class="text-gray-600 leading-relaxed text-sm">${escapeHtml(item.content)}</p></div>`).join('');c.querySelectorAll('.reveal').forEach((el,i)=>el.classList.add(`reveal-delay-${Math.min(i+1,4)}`));lucide.createIcons({nodes:c.querySelectorAll('[data-lucide]')})}
+    function renderOpenTextSummary(){document.getElementById('open-text-content').textContent=appState.openText.note}
+    function renderAiAgentCard(){const qc=document.getElementById('ai-suggested-questions');qc.innerHTML=aiSuggestedQuestions.map(q=>`<button class="suggested-q-btn" onclick="openAiChatWithQuestion('${escapeHtml(q.text)}')"><i data-lucide="${q.icon}" class="w-4 h-4 flex-shrink-0 text-brand-primary"></i><span>${escapeHtml(q.text)}</span></button>`).join('');lucide.createIcons({nodes:qc});const ca=document.getElementById('ai-chat-quick-actions');ca.innerHTML=aiSuggestedQuestions.map(q=>`<button class="suggested-q-btn" onclick="sendAiChatFromQuick('${escapeHtml(q.text)}')"><i data-lucide="${q.icon}" class="w-4 h-4 flex-shrink-0 text-brand-primary"></i><span>${escapeHtml(q.text)}</span></button>`).join('');lucide.createIcons({nodes:ca})}
+
+    function openAiChat(){chatState.isOpen=true;document.getElementById('ai-modal-overlay').classList.add('open');document.body.style.overflow='hidden';lucide.createIcons();setTimeout(()=>document.getElementById('ai-chat-input').focus(),400)}
+    function closeAiChat(){chatState.isOpen=false;document.getElementById('ai-modal-overlay').classList.remove('open');document.body.style.overflow=''}
+    function openAiChatWithQuestion(q){openAiChat();sendAiChatFromQuick(q)}
+    function appendAiMessage(role,content){const c=document.getElementById('ai-chat-messages');if(role==='user'){c.insertAdjacentHTML('beforeend',`<div class="flex gap-3 flex-row-reverse"><div class="chat-bubble-user shadow-sm">${escapeHtml(content)}</div></div>`)}else{c.insertAdjacentHTML('beforeend',`<div class="chat-message-bot"><div class="w-8 h-8 rounded-full bg-gradient-to-br from-brand-primary to-brand-auxiliary flex items-center justify-center flex-shrink-0"><i data-lucide="bot" class="w-4 h-4 text-white"></i></div><div class="chat-bubble-bot">${escapeHtml(content)}</div></div>`);lucide.createIcons({nodes:c.lastElementChild})}c.scrollTop=c.scrollHeight}
+    async function sendAiChatFromQuick(q){chatMessages.push({role:'user',content:q});appendAiMessage('user',q);await sendAiChatToBackend()}
+    function sendAiChatMessage(){const i=document.getElementById('ai-chat-input'),t=i.value.trim();if(!t)return;if(!currentProfile){appendAiMessage('assistant','画像数据不存在，请重新测评。');return}chatMessages.push({role:'user',content:t});appendAiMessage('user',t);i.value='';sendAiChatToBackend()}
+    async function sendAiChatToBackend(){const b=document.getElementById('ai-chat-send');b.disabled=true;try{const r=await fetch(`${API_BASE_URL}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:chatMessages,profile:currentProfile})}),d=await r.json();if(d.error){const e=`抱歉，AI 暂时无法回复：${d.error}。`;chatMessages.push({role:'assistant',content:e});appendAiMessage('assistant',e)}else{chatMessages.push({role:'assistant',content:d.reply});appendAiMessage('assistant',d.reply)}}catch(e){const er='抱歉，网络连接失败。';chatMessages.push({role:'assistant',content:er});appendAiMessage('assistant',er)}b.disabled=false}
+
+    function initScrollReveal(){const o=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');o.unobserve(e.target)}})},{threshold:.12,rootMargin:'0px 0px -40px 0px'});document.querySelectorAll('.reveal').forEach(el=>o.observe(el))}
+    function initSwipe(){const t=document.getElementById('dimension-carousel');let sx=0,dr=false;t.addEventListener('touchstart',e=>{sx=e.touches[0].clientX;dr=true},{passive:true});t.addEventListener('touchend',e=>{if(!dr)return;const d=sx-e.changedTouches[0].clientX;if(Math.abs(d)>50){if(d>0)nextDimension();else prevDimension()}dr=false},{passive:true})}
+
+    function showResult(){const ds={O:[],C:[],E:[],A:[],N:[]};let oc=0;const od=new Set();questions.forEach(q=>{const a=answers[q.id];if(!a)return;ds[q.dimension].push(a.score);if(a.choice==='E'){oc++;od.add(q.dimension)}});const r={};['O','C','E','A','N'].forEach(d=>{const s=ds[d],t=s.reduce((a,b)=>a+b,0),av=s.length>0?t/s.length:2.5,l=av>=3?'高':(av>=2?'中':'低');r[d]={total:t,avg:av,level:l}});currentProfile={};['O','C','E','A','N'].forEach(d=>{currentProfile[d]={total:parseFloat(r[d].total.toFixed(2)),avg:parseFloat(r[d].avg.toFixed(2)),level:r[d].level}});appState.results=r;appState.activeDimensionIndex=0;const dt=Array.from(od).map(d=>dimensionData[d].name).join('、');appState.openText=oc>0?{count:oc,dimensions:Array.from(od),note:`本次测评中，你有 ${oc} 道题使用了开放说明，主要分布在${dt}维度。`}:{count:0,dimensions:[],note:'本次测评中，你没有使用开放说明，全部使用选项作答。'};chatMessages=[{role:'assistant',content:'你好呀 👋 我已经读完你的测评报告了。你可以问我关于职业方向、学习风格、人际关系，或者对某个维度分数感到好奇。'}];document.getElementById('assessment-page').classList.add('hidden');document.body.classList.add('report-mode');document.getElementById('result-page').classList.remove('hidden');generateProfileData(r);renderHero();renderOverview();initRadarChart();renderDimensionCarousel();renderAISuggestions();renderOpenTextSummary();renderAiAgentCard();lucide.createIcons();initScrollReveal();initSwipe();initReportScrollGradient();window.scrollTo({top:0,behavior:'smooth'})}
+
+    // 报告页滚动渐变：往下滑时背景渐变加深
+    let reportScrollGradientActive = false;
+    function initReportScrollGradient(){
+        if(reportScrollGradientActive)return;
+        reportScrollGradientActive = true;
+        const gradEl = document.getElementById('report-bg-gradient');
+        const onScroll = () => {
+            const scrollY = window.scrollY;
+            const maxScroll = window.innerHeight;
+            const progress = Math.min(1, scrollY / maxScroll);
+            // 从初始透亮渐变过渡到深色渐变
+            const r = Math.round(10 + progress * 5);
+            const g = Math.round(25 + progress * 15);
+            const b = Math.round(55 + progress * 25);
+            const a1 = 0.25 + progress * 0.2;
+            const a2 = 0.55 + progress * 0.2;
+            const a3 = 0.82 + progress * 0.12;
+            gradEl.style.background = `linear-gradient(to bottom,
+                rgba(0,0,0,0) 0%,
+                rgba(${r},${g},${b},${a1.toFixed(2)}) 35%,
+                rgba(${r+5},${g+5},${b+20},${a2.toFixed(2)}) 60%,
+                rgba(${r-2},${g-4},${b+10},${a3.toFixed(2)}) 85%,
+                rgb(${r-4},${g-2},${b+15}) 100%)`;
+        };
+        window.addEventListener('scroll', onScroll, {passive:true});
+        // 初始调用一次
+        onScroll();
+    }
+    function generateProfileData(r){const p={测评时间:new Date().toLocaleString('zh-CN'),整体画像:generateOverallPortrait(r),各维度分数:{开放性:{总分:r.O.total.toFixed(2),均分:r.O.avg.toFixed(2),等级:r.O.level},尽责性:{总分:r.C.total.toFixed(2),均分:r.C.avg.toFixed(2),等级:r.C.level},外向性:{总分:r.E.total.toFixed(2),均分:r.E.avg.toFixed(2),等级:r.E.level},宜人性:{总分:r.A.total.toFixed(2),均分:r.A.avg.toFixed(2),等级:r.A.level},神经质:{总分:r.N.total.toFixed(2),均分:r.N.avg.toFixed(2),等级:r.N.level}},开放文本使用情况:Object.values(answers).filter(a=>a.choice==='E').length>0?'有':'无'};let el=document.getElementById('profile-data');if(!el){el=document.createElement('pre');el.id='profile-data';el.style.display='none';document.body.appendChild(el)}el.textContent=JSON.stringify(p,null,2)}
+    function copyProfileData(){const d=document.getElementById('profile-data').textContent;navigator.clipboard.writeText(d).then(()=>alert('画像数据已复制。')).catch(()=>alert('复制失败，请手动复制。'))}
+    function restartAssessment(){document.body.classList.remove('report-mode','report-scrolled');document.getElementById('result-page').classList.add('hidden');document.getElementById('ai-modal-overlay').classList.remove('open');document.body.style.overflow='';document.getElementById('welcome-page').classList.remove('hidden');currentQuestion=0;answers={};currentProfile=null;chatMessages=[];reportScrollGradientActive=false;if(radarChart){radarChart.destroy();radarChart=null}chatState.isOpen=false;window.scrollTo({top:0,behavior:'smooth'})}
+
+    document.addEventListener('DOMContentLoaded',()=>{
+        const pb=document.getElementById('prev-dim'),nb=document.getElementById('next-dim'),dd=document.getElementById('dim-dots');
+        if(pb)pb.addEventListener('click',prevDimension);if(nb)nb.addEventListener('click',nextDimension);
+        if(dd)dd.addEventListener('click',e=>{const b=e.target.closest('button');if(b)goToDimension(parseInt(b.dataset.index,10))});
+        const mo=document.getElementById('ai-modal-overlay'),mc=document.getElementById('ai-modal-close'),cs=document.getElementById('ai-chat-send');
+        if(mc)mc.addEventListener('click',closeAiChat);if(cs)cs.addEventListener('click',sendAiChatMessage);
+        if(mo)mo.addEventListener('click',e=>{if(e.target===mo)closeAiChat()});
+        document.addEventListener('keydown',e=>{if(e.key==='Escape'&&chatState.isOpen)closeAiChat()});
+    });
+    </script>
+</body>
+</html>
